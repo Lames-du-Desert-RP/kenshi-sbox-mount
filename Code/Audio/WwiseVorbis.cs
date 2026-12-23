@@ -126,6 +126,13 @@ public static class WwiseVorbis
 					offsets[k] = ToFile( BitConverter.ToUInt64( exe, (start + k) * 8 ) );
 					valid = offsets[k] >= 0;
 				}
+				// Keep the codebooks only, not the whole 35 MB executable. The last one has no end marker: 4000 bytes is
+				// the largest gap the scan above accepts.
+				if ( valid && offsets[^1] > offsets[0] )
+				{
+					long first = offsets[0], end = Math.Min( exe.Length, offsets[^1] + 4000 );
+					return new CodebookLibrary( exe[(int)first..(int)end], offsets.Select( o => o - first ).ToArray() );
+				}
 				if ( valid ) return new CodebookLibrary( exe, offsets );
 			}
 			run = 0;

@@ -40,7 +40,7 @@ internal sealed class OgreSkeleton
 
 	public static OgreSkeleton Read( ReadOnlySpan<byte> bytes ) => Read( bytes, keyframes: true );
 
-	static OgreSkeleton Read( ReadOnlySpan<byte> bytes, bool keyframes )
+	public static OgreSkeleton Read( ReadOnlySpan<byte> bytes, bool keyframes )
 	{
 		var r = new OgreReader( bytes );
 		var skeleton = new OgreSkeleton { Version = r.Header() };

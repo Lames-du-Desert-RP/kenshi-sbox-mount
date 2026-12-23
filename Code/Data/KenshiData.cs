@@ -30,6 +30,7 @@ internal sealed class KenshiData
 	static readonly HashSet<string> TextureExtensions = [".dds", ".png", ".tga"];
 
 	readonly Func<string, byte[]> read;
+	readonly Func<string, Stream> open;
 	readonly Dictionary<string, string> byPath = new();
 	readonly Dictionary<string, List<string>> byName = new();
 	readonly Dictionary<string, List<string>> texturesByDirectory = new();
@@ -40,15 +41,17 @@ internal sealed class KenshiData
 	public List<string> Files { get; } = new();
 
 	public KenshiData( BaseFileSystem fileSystem )
-		: this( ListFiles( fileSystem ), file => fileSystem.ReadAllBytes( file ).ToArray() )
+		: this( ListFiles( fileSystem ), file => fileSystem.ReadAllBytes( file ).ToArray(), file => fileSystem.OpenRead( file ) )
 	{
 	}
 
 	/// <param name="files">Files relative to the install folder.</param>
 	/// <param name="read">Reads one of those files.</param>
-	public KenshiData( IEnumerable<string> files, Func<string, byte[]> read )
+	/// <param name="open">Opens one of those files, to read a part of it.</param>
+	public KenshiData( IEnumerable<string> files, Func<string, byte[]> read, Func<string, Stream> open = null )
 	{
 		this.read = read;
+		this.open = open ?? (file => new MemoryStream( read( file ) ));
 
 		foreach ( var raw in files )
 		{
@@ -119,17 +122,21 @@ internal sealed class KenshiData
 		bool result = false;
 		try
 		{
-			var b = ReadAllBytes( file );
-			if ( b.Length > 128 + 16 && b.AsSpan( 84, 4 ).SequenceEqual( "DXT5"u8 ) )
+			// A few hundred blocks spread over the texture are enough: reading all of it (up to 22 MB) is not worth it.
+			using var stream = open( file );
+			var b = new byte[128];
+			if ( stream.Length > 128 + 16 && stream.ReadAtLeast( b, 128, false ) == 128 && b.AsSpan( 84, 4 ).SequenceEqual( "DXT5"u8 ) )
 			{
-				int blocks = (b.Length - 128) / 16;
+				int blocks = (int)((stream.Length - 128) / 16);
 				int step = Math.Max( 1, blocks / 256 );
 				long difference = 0, blue = 0, count = 0;
 
 				for ( int k = 0; k < blocks; k += step )
 				{
 					// Colour endpoint 0 of the block, RGB565.
-					int c = BinaryPrimitives.ReadUInt16LittleEndian( b.AsSpan( 128 + k * 16 + 8 ) );
+					stream.Position = 128 + k * 16L + 8;
+					if ( stream.ReadAtLeast( b.AsSpan( 0, 2 ), 2, false ) < 2 ) break;
+					int c = BinaryPrimitives.ReadUInt16LittleEndian( b );
 					int r = ((c >> 11) & 31) * 255 / 31, bl = (c & 31) * 255 / 31;
 					difference += Math.Abs( r - bl );
 					blue += bl;

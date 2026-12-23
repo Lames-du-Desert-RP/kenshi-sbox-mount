@@ -284,7 +284,10 @@ public sealed class MeshLoader( string file ) : ResourceLoader<KenshiMount>
 
 		try
 		{
-			var skeleton = OgreSkeleton.Read( Host.Data.ReadAllBytes( skeletonFile ) );
+			// Clothes and hair follow the body they are merged on: their copy of its 180 animations would never play.
+			var folder = file.Replace( '\\', '/' );
+			bool worn = folder.Contains( "/armour/", StringComparison.OrdinalIgnoreCase ) || folder.Contains( "/hair/", StringComparison.OrdinalIgnoreCase );
+			var skeleton = OgreSkeleton.Read( Host.Data.ReadAllBytes( skeletonFile ), keyframes: !worn );
 			var bones = skeleton.Flatten( out handleToIndex );
 			if ( bones.Count == 0 || bones.Count > 255 ) return null;
 			animations = skeleton.Animations;
