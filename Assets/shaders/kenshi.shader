@@ -49,8 +49,12 @@ float g_flVertexColor < Default( 1 ); Range( 0, 1 ); >;
 float g_flRoughness < Default( 0.85 ); Range( 0, 1 ); >;
 // 1 when the normal map keeps X in alpha and Y in green, with grey RGB (Kenshi's creatures and characters).
 float g_flNormalSwizzle < Default( 0 ); Range( 0, 1 ); >;
-// Hair textures are masks: shade in red, coverage in green, coloured by the character's hair colour.
+// Hair textures are masks that pack several styles: each style reads its shade and its coverage from channels
+// of its own, and is coloured by the character's hair colour.
 float g_flHairMask < Default( 0 ); Range( 0, 1 ); >;
+float4 g_vHairShade < Default4( 1, 0, 0, 0 ); >;
+float4 g_vHairCover < Default4( 0, 1, 0, 0 ); >;
+float g_flHairCut < Default( 0.5 ); Range( 0, 1 ); >;
 float3 g_vHairColor < Attribute( "HairColor" ); Default3( 0.16, 0.11, 0.07 ); UiType( Color ); >;
 
 // Le visage (tuile de tête des corps) : Kenshi y peint les cheveux courts du crâne et la base de la barbe,
@@ -74,7 +78,11 @@ float g_flGhost < Attribute( "Ghost" ); Default( 0 ); >;
 	float4 color = g_tColor.Sample( g_sWrap, uv );
 
 	if ( g_flHairMask > 0.5 )
-		color = float4( g_vHairColor * ( 0.35 + 1.3 * color.r ), color.g );
+	{
+		// The texture is read as sRGB: undo it, coverage is a plain mask.
+		float cover = dot( float4( pow( saturate( color.rgb ), 1.0 / 2.2 ), color.a ), g_vHairCover );
+		color = float4( g_vHairColor * ( 0.35 + 1.3 * dot( color, g_vHairShade ) ), cover );
+	}
 
 	if ( g_flHeadTile > 0.5 )
 	{
@@ -91,7 +99,8 @@ float g_flGhost < Attribute( "Ghost" ); Default( 0 ); >;
 	}
 
 	#if S_ALPHA_TEST
-		clip( color.a - g_flAlphaTestReference );
+		// Each hair style has its own cut, kept low so thin strands don't vanish with distance.
+		clip( color.a - ( g_flHairMask > 0.5 ? min( g_flHairCut, 0.4 ) : g_flAlphaTestReference ) );
 	#endif
 
 	float3 tint = lerp( float3( 1, 1, 1 ), i.vVertexColor.rgb, g_flVertexColor );

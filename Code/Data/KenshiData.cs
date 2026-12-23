@@ -9,7 +9,10 @@ namespace Kenshi.Data;
 /// <summary>A piece of clothing or armour: record id, name, Kenshi slot number, meshes and icon files.</summary>
 internal sealed record ArmourRecord( string Id, string Name, int Slot, string MaleMesh, string FemaleMesh, string Icon );
 
-internal sealed record MeshTextures( string Diffuse, string Normal, bool AlphaTest, string HeadDiffuse = null, string HeadNormal = null );
+internal sealed record MeshTextures( string Diffuse, string Normal, bool AlphaTest, string HeadDiffuse = null, string HeadNormal = null, HairChannels Hair = null );
+
+/// <summary>Which channels (0 to 3: RGBA) of a hair texture hold a style's shade and coverage, and the coverage under which it is cut out.</summary>
+internal sealed record HairChannels( int Shade, int Cover, float Cut );
 
 /// <summary>A playable race: its title and the body meshes of each sex.</summary>
 internal sealed record Race( string Title, string MaleMesh, string FemaleMesh );
@@ -236,6 +239,9 @@ internal sealed class KenshiData
 		// Les gisements de cuivre ont la même texture que ceux de fer.
 		if ( key.StartsWith( "data/buildings/mining/raw" ) && meshTextures.Value.TryGetValue( "data/buildings/mining/rawore.mesh", out var ore ) )
 			return ore;
+
+		// Old hair meshes the game no longer uses, and has no texture for: plain, in the character's hair colour.
+		if ( key.Contains( "/hair/" ) ) return new MeshTextures( null, null, true, Hair: new HairChannels( -1, 3, 0.5f ) );
 
 		return null;
 	}
@@ -640,7 +646,14 @@ internal sealed class KenshiData
 				headNormal = HeadTexture( normalFile );
 			}
 
-			result.TryAdd( meshKey, new MeshTextures( diffuseFile, normalFile, alphaTest, headDiffuse, headNormal ) );
+			// One hair texture packs several styles, one per channel: the record says which to read.
+			HairChannels hair = null;
+			if ( meshKey.Contains( "/hair/" ) && Ints( "hair diffuse channel" ) is int shade && Ints( "hair alpha channel" ) is int cover )
+				hair = new HairChannels( shade, cover, (Ints( "alpha rejection" ) ?? 128) / 255f );
+
+			int? Ints( string name ) => record.Ints.TryGetValue( name, out var v ) || (merged?.Ints.TryGetValue( name, out v ) ?? false) ? v : null;
+
+			result.TryAdd( meshKey, new MeshTextures( diffuseFile, normalFile, alphaTest, headDiffuse, headNormal, hair ) );
 		}
 	}
 
@@ -728,7 +741,16 @@ internal sealed class KenshiData
 
 			for ( int i = start; i + 8 < end; )
 			{
-				if ( TryPair( b, i, out var key, out var value, out var next ) && next <= end )
+				int next;
+				// Before the strings: a number 0 also reads as an empty string.
+				if ( TryHairNumber( b, i, end, out var hairKey, out var hairValue, out next ) )
+				{
+					record.Ints.TryAdd( hairKey, hairValue );
+					i = next;
+					continue;
+				}
+
+				if ( TryPair( b, i, out var key, out var value, out next ) && next <= end )
 				{
 					record.Strings.TryAdd( key, value );
 					i = next;
@@ -755,6 +777,26 @@ internal sealed class KenshiData
 		}
 
 		return records;
+	}
+
+	static readonly (string Name, byte[] Bytes)[] HairNumbers =
+		new[] { "hair diffuse channel", "hair alpha channel", "alpha rejection" }.Select( n => (n, System.Text.Encoding.ASCII.GetBytes( n )) ).ToArray();
+
+	/// <summary>One of the integer fields that describe a hair style: (int length, name, int value).</summary>
+	static bool TryHairNumber( byte[] b, int i, int end, out string name, out int value, out int next )
+	{
+		foreach ( var (key, bytes) in HairNumbers )
+		{
+			next = i + 8 + bytes.Length;
+			if ( next > end || BinaryPrimitives.ReadInt32LittleEndian( b.AsSpan( i ) ) != bytes.Length || !b.AsSpan( i + 4, bytes.Length ).SequenceEqual( bytes ) ) continue;
+			name = key;
+			value = BinaryPrimitives.ReadInt32LittleEndian( b.AsSpan( i + 4 + bytes.Length ) );
+			return value is >= 0 and <= 255;
+		}
+
+		name = null;
+		value = next = 0;
+		return false;
 	}
 
 	static readonly byte[] SlotKey = "slot"u8.ToArray();

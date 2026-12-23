@@ -332,6 +332,9 @@ public sealed class KenshiMount : BaseGameMount
 		.WithData( Enumerable.Repeat( new byte[] { 128, 128, 255, 255 }, 16 ).SelectMany( x => x ).ToArray() )
 		.Finish();
 
+	/// <summary>A vector that picks one channel of a texture out of a dot product.</summary>
+	static Vector4 Channel( int index ) => new( index == 0 ? 1f : 0f, index == 1 ? 1f : 0f, index == 2 ? 1f : 0f, index == 3 ? 1f : 0f );
+
 	int materialCount;
 
 	/// <summary>
@@ -344,7 +347,7 @@ public sealed class KenshiMount : BaseGameMount
 	/// </param>
 	internal Material GetMaterial( MeshTextures textures, bool headTile = false, bool twoSided = false )
 	{
-		var key = textures is null ? $"default|{twoSided}" : $"{textures.Diffuse}|{textures.Normal}|{textures.AlphaTest}|{headTile}|{twoSided}";
+		var key = textures is null ? $"default|{twoSided}" : $"{textures.Diffuse}|{textures.Normal}|{textures.AlphaTest}|{textures.Hair}|{headTile}|{twoSided}";
 
 		lock ( materials )
 		{
@@ -361,10 +364,17 @@ public sealed class KenshiMount : BaseGameMount
 			material.Set( "g_tNormal", normal ?? FlatNormal );
 			material.Set( "g_flNormalSwizzle", normal is not null && Data.IsSwizzledNormal( textures.Normal ) ? 1f : 0f );
 
-			// Hair textures are channel masks (HairMod_*), coloured by the character's hair colour.
+			// Hair and beard textures are masks, coloured by the character's hair colour. The game data
+			// says which channels each style reads; the unused leftovers (Hair03...) are plain grey with alpha.
 			var diffuseKey = textures?.Diffuse is null ? "" : KenshiData.Normalize( textures.Diffuse );
-			if ( diffuseKey.Contains( "/hair/textures/" ) && Path.GetFileName( diffuseKey ).Contains( "hairmod" ) )
+			if ( textures?.Hair is not null || diffuseKey.Contains( "/hair/textures/" ) )
+			{
+				var hair = textures.Hair ?? new HairChannels( 0, 3, 0.5f );
 				material.Set( "g_flHairMask", 1f );
+				material.Set( "g_vHairShade", hair.Shade < 0 ? new Vector4( 0.3f, 0, 0, 0 ) : Channel( hair.Shade ) );
+				material.Set( "g_vHairCover", Channel( hair.Cover ) );
+				material.Set( "g_flHairCut", hair.Cut );
+			}
 
 			// Le visage : il reçoit le cuir chevelu et la barbe de base peints (voir le shader).
 			if ( headTile ) material.Set( "g_flHeadTile", 1f );
