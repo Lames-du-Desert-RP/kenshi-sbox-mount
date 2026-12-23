@@ -1,0 +1,21 @@
+{
+  "Title": "Kenshi (KenshiRP)",
+  "Type": "mount",
+  "Org": "local",
+  "OrgTitle": null,
+  "Ident": "kenshimount",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": [
+    "kenshi"
+  ],
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {}
+}

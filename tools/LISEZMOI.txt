@@ -1,0 +1,18 @@
+MOUNT KENSHI POUR KENSHIRP
+
+Il faut s&box (Steam) et Kenshi (Steam, GOG ou autre) sur le meme ordinateur.
+
+1. Ferme s&box.
+2. Dans Steam : clic droit sur s&box > Gerer > Parcourir les fichiers locaux.
+3. Copie le dossier KenshiRP de cette archive dans le dossier "mounts" de s&box.
+   Tu dois obtenir : sbox\mounts\KenshiRP\Code, sbox\mounts\KenshiRP\tools...
+4. Lance s&box et rejoins la partie.
+
+Kenshi sur Steam : c'est tout.
+
+Kenshi sur GOG : a la premiere connexion, le jeu affiche que Kenshi est introuvable. C'est normal.
+5. Quitte s&box.
+6. Lance KenshiRP\tools\Lier Kenshi GOG.bat (dans sbox\mounts), et choisis le dossier de Kenshi s'il le demande.
+7. Relance s&box et rejoins la partie.
+
+Rien n'est copie ni modifie dans Kenshi.

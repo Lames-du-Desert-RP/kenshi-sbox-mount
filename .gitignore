@@ -1,0 +1,20 @@
+# Fichiers de l'éditeur
+.vs/
+.vscode/
+.idea/
+*.csproj
+*.sln
+*.slnx
+obj/
+bin/
+Properties/
+launchSettings.json
+
+# Fichiers générés par s&box (le shader compilé est gardé : les joueurs en ont besoin)
+.sbox/
+*.generated.*
+*.*_c
+!*.shader_c
+*.los
+*.vpk
+Exports/
