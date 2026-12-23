@@ -240,6 +240,9 @@ internal sealed class KenshiData
 		if ( key.StartsWith( "data/buildings/mining/raw" ) && meshTextures.Value.TryGetValue( "data/buildings/mining/rawore.mesh", out var ore ) )
 			return ore;
 
+		// La rampe intérieure des tours carrées est celle des tours rondes.
+		if ( key.EndsWith( "/bravo-interior_ramp_level00.mesh" ) ) return FindTextures( key.Replace( "/bravo-", "/hpg-" ), null );
+
 		// Old hair meshes the game no longer uses, and has no texture for: plain, in the character's hair colour.
 		if ( key.Contains( "/hair/" ) ) return new MeshTextures( null, null, true, Hair: new HairChannels( -1, 3, 0.5f ) );
 

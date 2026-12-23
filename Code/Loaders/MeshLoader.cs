@@ -104,7 +104,7 @@ public sealed class MeshLoader( string file ) : ResourceLoader<KenshiMount>
 		if ( allIndices.Count >= 3 )
 		{
 			builder.AddTraceMesh( allPositions, allIndices );
-			AddCollision( builder, allPositions, allIndices, skinned );
+			AddCollision( builder, allPositions, allIndices, skinned, file );
 		}
 
 		return builder.Create();
@@ -215,19 +215,21 @@ public sealed class MeshLoader( string file ) : ResourceLoader<KenshiMount>
 	/// <summary>Smallest extent (inches) a convex hull needs on every axis; flatter shapes get a box.</summary>
 	const float MinHullThickness = 0.5f;
 
-	/// <summary>Most points passed to the hull builder.</summary>
-	const int MaxHullPoints = 512;
+	/// <summary>Directions sampled for a hull: at most as many points (the engine silently drops hulls with too many edges).</summary>
+	const int HullDirections = 40;
 
 	/// <summary>
 	/// Large static models (buildings, rocks) collide with their triangles. Everything else, and anything
 	/// with a skeleton, gets a single convex hull so it can be simulated as a prop.
 	/// </summary>
-	static void AddCollision( ModelBuilder builder, List<Vector3> positions, List<int> indices, bool skinned )
+	static void AddCollision( ModelBuilder builder, List<Vector3> positions, List<int> indices, bool skinned, string path )
 	{
 		var bounds = BBox.FromPoints( positions );
 		var size = bounds.Size;
 
-		if ( !skinned && Math.Max( size.x, Math.Max( size.y, size.z ) ) > HullLimit )
+		// Les rochers sont petits à l'origine, mais on les agrandit beaucoup : une coque simplifiée s'y verrait.
+		bool rock = path.Replace( '\\', '/' ).Contains( "/assets/rocks/", StringComparison.OrdinalIgnoreCase );
+		if ( !skinned && (rock || Math.Max( size.x, Math.Max( size.y, size.z ) ) > HullLimit) )
 		{
 			// Les triangles d'une collision ne bloquent que de face. Les murs de Kenshi n'ont qu'une
 			// face (vers l'extérieur) : sans leur double inversé, on traverse un bâtiment depuis l'intérieur.
@@ -250,19 +252,21 @@ public sealed class MeshLoader( string file ) : ResourceLoader<KenshiMount>
 			return;
 		}
 
+		// Au-delà d'une centaine d'arêtes, le moteur refuse la coque sans prévenir : on ne garde que les
+		// points les plus avancés dans une quarantaine de directions, qui en dessinent le contour.
 		var points = positions;
-		if ( points.Count > MaxHullPoints )
+		if ( points.Count > HullDirections )
 		{
-			// The extremes on each axis keep the hull's outline; a regular sample fills in the rest.
-			int step = (points.Count + MaxHullPoints - 1) / MaxHullPoints;
-			points = new List<Vector3>( MaxHullPoints + 6 );
-			for ( int i = 0; i < positions.Count; i += step ) points.Add( positions[i] );
-			points.Add( positions.MinBy( p => p.x ) );
-			points.Add( positions.MaxBy( p => p.x ) );
-			points.Add( positions.MinBy( p => p.y ) );
-			points.Add( positions.MaxBy( p => p.y ) );
-			points.Add( positions.MinBy( p => p.z ) );
-			points.Add( positions.MaxBy( p => p.z ) );
+			var outline = new HashSet<Vector3>();
+			for ( int i = 0; i < HullDirections; i++ )
+			{
+				// Des directions réparties également sur une sphère.
+				float z = 1f - (i + 0.5f) * 2f / HullDirections;
+				float angle = i * 2.3999632f, around = MathF.Sqrt( 1f - z * z );
+				var direction = new Vector3( MathF.Cos( angle ) * around, MathF.Sin( angle ) * around, z );
+				outline.Add( positions.MaxBy( p => Vector3.Dot( p, direction ) ) );
+			}
+			points = outline.ToList();
 		}
 
 		builder.AddCollisionHull( points );
